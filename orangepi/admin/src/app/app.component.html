@@ -1,0 +1,316 @@
+<tui-root>
+  <main class="page">
+    <section class="hero" tuiCardLarge>
+      <div class="hero__copy">
+        <p class="meta">
+          <span>{{ hostname() }}</span>
+          <span>{{ totalCount() }} USB</span>
+          <span>{{ onlineClients() }} клиентов онлайн</span>
+          <span>{{ sharedCount() }} опубликовано</span>
+          <span>{{ connected() ? "Онлайн" : "Нет связи" }}</span>
+          <span>Обновлено: {{ generatedAt() }}</span>
+        </p>
+      </div>
+
+      <div class="hero__controls">
+        <div class="tab-group">
+          <button
+            type="button"
+            tuiButton
+            size="s"
+            appearance="secondary"
+            class="hero__tab"
+            [class.tab--active]="isUsbTab()"
+            (click)="setActiveTab('usb')"
+          >
+            USB
+          </button>
+          <button
+            type="button"
+            tuiButton
+            size="s"
+            appearance="secondary"
+            class="hero__tab"
+            [class.tab--active]="isNetworkTab()"
+            (click)="setActiveTab('network')"
+          >
+            Сеть
+          </button>
+        </div>
+
+        <span class="status" [class.status--busy]="refreshing() || !connected()">
+          {{ refreshing() ? "Синхронизация…" : connected() ? "Поток активен" : "Ожидание" }}
+        </span>
+
+        <button
+          appearance="primary"
+          size="s"
+          tuiButton
+          type="button"
+          class="hero__refresh"
+          (click)="onRefresh()"
+          [disabled]="refreshing()"
+        >
+          Обновить
+        </button>
+      </div>
+    </section>
+
+    <section class="notice" *ngIf="error()">
+      {{ error() }}
+    </section>
+
+    <section class="notice" *ngIf="state()?.agentError as agentError">
+      Orange Pi agent: {{ agentError }}
+    </section>
+
+    <section class="grid" *ngIf="isUsbTab()">
+      <article class="panel panel--devices" tuiCardLarge>
+        <div class="panel__header">
+          <h2 tuiHeader class="section-title">USB устройства</h2>
+          <div class="panel__actions">
+            <span class="hint">Список обновляется автоматически</span>
+            <button
+              type="button"
+              tuiButton
+              size="s"
+              appearance="primary"
+              [disabled]="applyingAssignments() || !hasAssignmentChanges()"
+              (click)="onApplyAssignments()"
+            >
+              {{ applyingAssignments() ? "Применение…" : "Применить" }}
+            </button>
+          </div>
+        </div>
+
+        <div class="device-grid" *ngIf="devices().length > 0; else emptyState">
+          <article
+            class="device-card"
+            *ngFor="let device of devices(); trackBy: trackByBusId"
+          >
+            <div class="device-card__header">
+              <div class="control__title">
+                <strong>{{ toDeviceLabel(device) }}</strong>
+                <span>busid {{ device.busid }}</span>
+              </div>
+
+              <span
+                class="stream-state"
+                [class.stream-state--enabled]="device.shared"
+              >
+                {{ device.shared ? "Включено" : "Выключено" }}
+              </span>
+            </div>
+
+            <div class="facts-list">
+              <div class="facts-line">
+                <span>USB ID</span>
+                <strong>{{ toUsbId(device) }}</strong>
+              </div>
+              <div class="facts-line">
+                <span>Состояние</span>
+                <strong>{{ device.shared ? "Экспортируется" : "Локально" }}</strong>
+              </div>
+              <div class="facts-line facts-line--stack">
+                <span>Назначенный клиент</span>
+                <label class="client-select">
+                  <select
+                    [ngModel]="selectedClientId(device.busid)"
+                    (ngModelChange)="onAssignmentChange(device.busid, $event)"
+                  >
+                    <option value="">Не назначено</option>
+                    <option
+                      *ngFor="let client of clients(); trackBy: trackByClientId"
+                      [value]="client.clientId"
+                    >
+                      {{ clientLabel(client) }}
+                    </option>
+                  </select>
+                </label>
+              </div>
+              <div class="facts-line" *ngIf="assignedClient(device) as client">
+                <span>Применится к</span>
+                <strong>{{ client.hostname || client.clientId }}</strong>
+              </div>
+            </div>
+
+            <div class="actions actions--row">
+              <button
+                type="button"
+                tuiButton
+                size="s"
+                appearance="secondary"
+                [disabled]="isBusy(device.busid) || device.shared"
+                (click)="onShare(device.busid)"
+              >
+                Включить
+              </button>
+              <button
+                type="button"
+                tuiButton
+                size="s"
+                appearance="secondary"
+                [disabled]="isBusy(device.busid) || !device.shared"
+                (click)="onUnshare(device.busid)"
+              >
+                Выключить
+              </button>
+            </div>
+          </article>
+        </div>
+      </article>
+
+      <article class="panel panel--connection" tuiCardLarge *ngIf="state() as state">
+        <div class="panel__header">
+          <h2 tuiHeader class="section-title">Сводка</h2>
+        </div>
+
+          <div class="facts-list">
+            <div class="facts-line">
+              <span>Orange Pi API</span>
+              <strong>{{ state.agentUrl }}</strong>
+            </div>
+          <div class="facts-line">
+            <span>Всего устройств</span>
+            <strong>{{ state.summary.totalDevices }}</strong>
+          </div>
+          <div class="facts-line">
+            <span>Опубликовано</span>
+            <strong>{{ state.summary.sharedDevices }}</strong>
+          </div>
+          <div class="facts-line">
+            <span>Свободно</span>
+            <strong>{{ state.summary.availableDevices }}</strong>
+          </div>
+          <div class="facts-line">
+            <span>Клиентов онлайн</span>
+            <strong>{{ state.summary.onlineClients }}</strong>
+          </div>
+          <div class="facts-line">
+            <span>Всего клиентов</span>
+            <strong>{{ state.summary.totalClients }}</strong>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel panel--connection" tuiCardLarge>
+        <div class="panel__header">
+          <h2 tuiHeader class="section-title">Клиенты</h2>
+        </div>
+
+        <div class="client-list" *ngIf="clients().length > 0; else emptyClients">
+          <article
+            class="client-item"
+            *ngFor="let client of clients(); trackBy: trackByClientId"
+          >
+            <div class="device-card__header">
+              <div class="control__title">
+                <strong>{{ client.clientName || client.clientId }}</strong>
+                <span>{{ client.hostname || client.clientId }}</span>
+              </div>
+              <span
+                class="stream-state"
+                [class.stream-state--enabled]="client.online"
+              >
+                {{ client.online ? "онлайн" : "offline" }}
+              </span>
+            </div>
+
+            <div class="facts-list">
+              <div class="facts-line">
+                <span>Client ID</span>
+                <strong>{{ client.clientId }}</strong>
+              </div>
+              <div class="facts-line">
+                <span>Платформа</span>
+                <strong>{{ client.clientPlatform || "unknown" }}</strong>
+              </div>
+              <div class="facts-line">
+                <span>Назначено</span>
+                <strong>{{ client.assignedBusIds.length }}</strong>
+              </div>
+              <div class="facts-line">
+                <span>Подключено</span>
+                <strong>{{ client.attachedBusIds.length }}</strong>
+              </div>
+            </div>
+
+            <section class="notice notice--soft" *ngIf="client.lastError">
+              {{ client.lastError }}
+            </section>
+          </article>
+        </div>
+      </article>
+    </section>
+
+    <section class="grid grid--single" *ngIf="isNetworkTab() && state() as state">
+      <article class="panel panel--streams" tuiCardLarge>
+        <div class="panel__header">
+          <h2 tuiHeader class="section-title">Сетевые интерфейсы</h2>
+        </div>
+
+        <div class="facts-list facts-list--summary">
+          <div class="facts-line">
+            <span>Хост</span>
+            <strong>{{ state.network.hostname }}</strong>
+          </div>
+          <div class="facts-line">
+            <span>Основной интерфейс</span>
+            <strong>{{ state.network.defaultInterface || "нет данных" }}</strong>
+          </div>
+          <div class="facts-line">
+            <span>Шлюз</span>
+            <strong>{{ state.network.defaultGateway || "нет данных" }}</strong>
+          </div>
+          <div class="facts-line">
+            <span>Wi‑Fi</span>
+            <strong>{{ state.network.ssid || "нет данных" }}</strong>
+          </div>
+        </div>
+
+        <div class="network-grid" *ngIf="interfaces().length > 0; else emptyNetworkState">
+          <article
+            class="network-item"
+            *ngFor="let item of interfaces(); trackBy: trackByInterface"
+          >
+            <div class="control__head">
+              <div class="control__title">
+                <strong>{{ item.device }}</strong>
+                <span>{{ item.type || "interface" }}</span>
+              </div>
+              <span class="control__meta">{{ item.state || "unknown" }}</span>
+            </div>
+
+            <div class="address-list">
+              <div
+                class="address"
+                *ngFor="let address of item.addresses; trackBy: trackByAddress"
+              >
+                <span>{{ address.label }}</span>
+                <strong>{{ address.cidr }}</strong>
+              </div>
+            </div>
+          </article>
+        </div>
+      </article>
+    </section>
+
+    <ng-template #emptyState>
+      <section class="notice notice--soft">
+        USB устройства не найдены.
+      </section>
+    </ng-template>
+
+    <ng-template #emptyNetworkState>
+      <section class="notice notice--soft">
+        Сетевые интерфейсы не найдены.
+      </section>
+    </ng-template>
+
+    <ng-template #emptyClients>
+      <section class="notice notice--soft">
+        Клиенты ещё не зарегистрировались.
+      </section>
+    </ng-template>
+  </main>
+</tui-root>
